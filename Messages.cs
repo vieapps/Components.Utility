@@ -630,7 +630,7 @@ namespace net.vieapps.Components.Utility
 				: message == null
 					? Task.FromException(new MessageException("The message is invalid"))
 #if NETSTANDARD2_0
-					: smtp.SendMailAsync(message.Normalize()).WithCancellationToken(cancellationToken);
+					: smtp.SendMailAsync(message.Normalize()).WithCancellationTokenAsync(cancellationToken);
 #else
 					: smtp.SendMailAsync(message.Normalize(), cancellationToken);
 #endif

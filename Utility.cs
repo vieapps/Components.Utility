@@ -296,7 +296,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="task"></param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
-		public static async Task WithCancellationToken(this Task task, CancellationToken cancellationToken)
+		public static async Task WithCancellationTokenAsync(this Task task, CancellationToken cancellationToken)
 		{
 			var tcs = new TaskCompletionSource<bool>();
 			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
@@ -310,11 +310,20 @@ namespace net.vieapps.Components.Utility
 		/// <summary>
 		/// Performs an awaitable task with cancellation token supported
 		/// </summary>
+		/// <param name="task"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task WithCancellationToken(this Task task, CancellationToken cancellationToken)
+			=> task.WithCancellationTokenAsync(cancellationToken);
+
+		/// <summary>
+		/// Performs an awaitable task with cancellation token supported
+		/// </summary>
 		/// <typeparam name="T"></typeparam>
 		/// <param name="task"></param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
-		public static async Task<T> WithCancellationToken<T>(this Task<T> task, CancellationToken cancellationToken)
+		public static async Task<T> WithCancellationTokenAsync<T>(this Task<T> task, CancellationToken cancellationToken)
 		{
 			var tcs = new TaskCompletionSource<bool>();
 			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
@@ -325,6 +334,16 @@ namespace net.vieapps.Components.Utility
 					: task.Result;
 			}
 		}
+
+		/// <summary>
+		/// Performs an awaitable task with cancellation token supported
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="task"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task<T> WithCancellationToken<T>(this Task<T> task, CancellationToken cancellationToken)
+			=> task.WithCancellationTokenAsync(cancellationToken);
 
 		/// <summary>
 		/// Executes an action with cancellation supported
@@ -717,7 +736,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static Task WriteAsync(this StreamWriter writer, char[] buffer, int index, int count, CancellationToken cancellationToken)
-			=> writer.WriteAsync(buffer, index, count).WithCancellationToken(cancellationToken);
+			=> writer.WriteAsync(buffer, index, count).WithCancellationTokenAsync(cancellationToken);
 
 		/// <summary>
 		/// Writes a string to the stream asynchronously
@@ -728,7 +747,7 @@ namespace net.vieapps.Components.Utility
 		/// <returns></returns>
 		public static Task WriteAsync(this StreamWriter writer, string @string, CancellationToken cancellationToken)
 #if NETSTANDARD2_0
-			=> writer.WriteAsync(@string).WithCancellationToken(cancellationToken);
+			=> writer.WriteAsync(@string).WithCancellationTokenAsync(cancellationToken);
 #else
 			=> writer.WriteAsync(@string == null ? null : @string.AsMemory(), cancellationToken);
 #endif
@@ -742,7 +761,7 @@ namespace net.vieapps.Components.Utility
 		/// <returns></returns>
 		public static Task WriteLineAsync(this StreamWriter writer, string @string, CancellationToken cancellationToken)
 #if NETSTANDARD2_0
-			=> writer.WriteLineAsync(@string).WithCancellationToken(cancellationToken);
+			=> writer.WriteLineAsync(@string).WithCancellationTokenAsync(cancellationToken);
 #else
 			=> writer.WriteLineAsync(@string == null ? null : @string.AsMemory(), cancellationToken);
 #endif
@@ -782,7 +801,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static Task<int> ReadAsync(this StreamReader reader, char[] buffer, int index, int count, CancellationToken cancellationToken)
-			=> reader.ReadAsync(buffer, index, count).WithCancellationToken(cancellationToken);
+			=> reader.ReadAsync(buffer, index, count).WithCancellationTokenAsync(cancellationToken);
 
 #if NETSTANDARD2_0
 		/// <summary>
@@ -792,7 +811,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static Task<string> ReadToEndAsync(this StreamReader reader, CancellationToken cancellationToken)
-			=> reader.ReadToEndAsync().WithCancellationToken(cancellationToken);
+			=> reader.ReadToEndAsync().WithCancellationTokenAsync(cancellationToken);
 
 		/// <summary>
 		/// Reads a line of characters asynchronously from the current stream and returns the data as a string
@@ -801,25 +820,25 @@ namespace net.vieapps.Components.Utility
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static Task<string> ReadLineAsync(this StreamReader reader, CancellationToken cancellationToken)
-			=> reader.ReadLineAsync().WithCancellationToken(cancellationToken);
+			=> reader.ReadLineAsync().WithCancellationTokenAsync(cancellationToken);
 
 		public static Task CopyToAsync(this Stream source, Stream destinaion, CancellationToken cancellationToken)
-			=> source.CopyToAsync(destinaion).WithCancellationToken(cancellationToken);
+			=> source.CopyToAsync(destinaion).WithCancellationTokenAsync(cancellationToken);
 
 		public static Task CopyToAsync(this HttpContent httpContent, Stream stream, CancellationToken cancellationToken)
-			=> httpContent.CopyToAsync(stream).WithCancellationToken(cancellationToken);
+			=> httpContent.CopyToAsync(stream).WithCancellationTokenAsync(cancellationToken);
 
 		public static Task<Stream> ReadAsStreamAsync(this HttpContent httpContent, CancellationToken cancellationToken)
-			=> httpContent.ReadAsStreamAsync().WithCancellationToken(cancellationToken);
+			=> httpContent.ReadAsStreamAsync().WithCancellationTokenAsync(cancellationToken);
 
 		public static Task<byte[]> ReadAsByteArrayAsync(this HttpContent httpContent, CancellationToken cancellationToken)
-			=> httpContent.ReadAsByteArrayAsync().WithCancellationToken(cancellationToken);
+			=> httpContent.ReadAsByteArrayAsync().WithCancellationTokenAsync(cancellationToken);
 
 		public static Task<string> ReadAsStringAsync(this HttpContent httpContent, CancellationToken cancellationToken)
-			=> httpContent.ReadAsStringAsync().WithCancellationToken(cancellationToken);
+			=> httpContent.ReadAsStringAsync().WithCancellationTokenAsync(cancellationToken);
 
 		public static Task FlushAsync(this StreamWriter streamWritter, CancellationToken cancellationToken)
-			=> streamWritter.FlushAsync().WithCancellationToken(cancellationToken);
+			=> streamWritter.FlushAsync().WithCancellationTokenAsync(cancellationToken);
 #endif
 
 		/// <summary>
