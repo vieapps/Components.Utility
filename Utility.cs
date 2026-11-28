@@ -291,6 +291,42 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Performs an awaitable task with cancellation token supported
+		/// </summary>
+		/// <param name="task"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static async Task WithCancellationToken(this Task task, CancellationToken cancellationToken)
+		{
+			var tcs = new TaskCompletionSource<bool>();
+			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
+			{
+				var result = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
+				if (result != task)
+					throw new OperationCanceledException(cancellationToken);
+			}
+		}
+
+		/// <summary>
+		/// Performs an awaitable task with cancellation token supported
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="task"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static async Task<T> WithCancellationToken<T>(this Task<T> task, CancellationToken cancellationToken)
+		{
+			var tcs = new TaskCompletionSource<bool>();
+			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
+			{
+				var result = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
+				return result != task
+					? throw new OperationCanceledException(cancellationToken)
+					: task.Result;
+			}
+		}
+
+		/// <summary>
 		/// Executes an action with cancellation supported
 		/// </summary>
 		/// <param name="action">The action to execute</param>
@@ -427,22 +463,11 @@ namespace net.vieapps.Components.Utility
 			{
 				if (defer > 0)
 					await Task.Delay(defer).ConfigureAwait(false);
+
 #if NETSTANDARD2_0
-				if (timeout > 0 && cts != null && !task.IsCompleted)
-				{
-					var timeoutTask = Task.Delay(timeout);
-					if (await Task.WhenAny(task, timeoutTask).ConfigureAwait(false) != task && !task.IsCompleted)
-					{
-						cts.Cancel();
-						throw new TimeoutException($"Task timeout after {timeout} ms");
-					}
-				}
-				await task.ConfigureAwait(false);
+				await task.WithTimeoutAsync(cts != null ? timeout : 0, () => cts?.Cancel()).ConfigureAwait(false);
 #else
-				if (timeout > 0)
-					await task.WaitAsync(TimeSpan.FromMilliseconds(timeout)).ConfigureAwait(false);
-				else
-					await task.ConfigureAwait(false);
+				await task.WithTimeoutAsync(timeout).ConfigureAwait(false);
 #endif
 			}
 			catch (Exception ex)
@@ -549,42 +574,6 @@ namespace net.vieapps.Components.Utility
 		/// <param name="defer">defer times (in miliseconds)</param>
 		public static void Execute(this ValueTask task, Action<Exception> onError, int defer = 0)
 			=> task.Execute(false, onError, defer, true);
-
-		/// <summary>
-		/// Performs an awaitable task with cancellation token supported
-		/// </summary>
-		/// <param name="task"></param>
-		/// <param name="cancellationToken"></param>
-		/// <returns></returns>
-		public static async Task WithCancellationToken(this Task task, CancellationToken cancellationToken)
-		{
-			var tcs = new TaskCompletionSource<bool>();
-			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
-			{
-				var result = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
-				if (result != task)
-					throw new OperationCanceledException(cancellationToken);
-			}
-		}
-
-		/// <summary>
-		/// Performs an awaitable task with cancellation token supported
-		/// </summary>
-		/// <typeparam name="T"></typeparam>
-		/// <param name="task"></param>
-		/// <param name="cancellationToken"></param>
-		/// <returns></returns>
-		public static async Task<T> WithCancellationToken<T>(this Task<T> task, CancellationToken cancellationToken)
-		{
-			var tcs = new TaskCompletionSource<bool>();
-			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
-			{
-				var result = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
-				return result != task
-					? throw new OperationCanceledException(cancellationToken)
-					: task.Result;
-			}
-		}
 		#endregion
 
 		#region Stream/MemoryStream extensions
