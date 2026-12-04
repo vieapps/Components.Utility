@@ -22,10 +22,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 #endregion
 
-#if !SIGN
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("VIEApps.Components.XUnitTests")]
-#endif
-
 namespace net.vieapps.Components.Utility
 {
 	/// <summary>
@@ -1982,17 +1978,30 @@ namespace net.vieapps.Components.Utility
 		/// <param name="beRemovedTags"></param>
 		/// <param name="removeInners"></param>
 		/// <param name="predicate"></param>
+		/// <param name="onError"></param>
 		/// <returns></returns>
-		public static string RemoveTags(this string @string, IEnumerable<string> beRemovedTags = null, bool removeInners = false, Func<XTag, bool> predicate = null)
+		public static string RemoveTags(this string @string, IEnumerable<string> beRemovedTags = null, bool removeInners = false, Func<XTag, bool> predicate = null, Action<Exception> onError = null)
 		{
 			if (!string.IsNullOrWhiteSpace(@string))
-			{
-				@string.FindTags()
-					.Where(tag => (beRemovedTags == null || beRemovedTags.FirstOrDefault(stag => tag.Name.IsEquals(stag)) != null) && (!removeInners || tag.IsOpen && (predicate == null || predicate(tag))))
-					.ForEach(tag => @string = @string.Replace(StringComparison.OrdinalIgnoreCase, removeInners ? tag.Outer : tag.Full, ""));
-				@string = @string.Trim();
-			}
-			return @string;
+				try
+				{
+					@string.FindTags().Where(tag => (beRemovedTags == null || beRemovedTags.FirstOrDefault(stag => tag.Name.IsEquals(stag)) != null) && (!removeInners || tag.IsOpen && (predicate == null || predicate(tag)))).ToList().ForEach(tag =>
+					{
+						try
+						{
+							@string = @string.Replace(StringComparison.OrdinalIgnoreCase, removeInners ? tag.Outer : tag.Full, "");
+						}
+						catch (Exception ex)
+						{
+							onError?.Invoke(ex);
+						}
+					});
+				}
+				catch (Exception ex)
+				{
+					onError?.Invoke(ex);
+				}
+			return @string?.Trim();
 		}
 
 		/// <summary>

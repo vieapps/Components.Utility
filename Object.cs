@@ -2456,11 +2456,20 @@ namespace net.vieapps.Components.Utility
 		/// Creates (Deserializes) an object from this <see cref="ExpandoObject">ExpandoObject</see> object
 		/// </summary>
 		/// <typeparam name="T"></typeparam>
-		/// <param name="expando"></param>
+		/// <param name="object"></param>
 		/// <param name="onCompleted">The action to run when the conversion process is completed</param>
 		/// <returns></returns>
-		public static T As<T>(this ExpandoObject expando, Action<T, ExpandoObject> onCompleted = null)
-			=> expando != null ? expando.FromExpandoObject(onCompleted) : default;
+		public static T As<T>(this ExpandoObject @object, Action<T, ExpandoObject> onCompleted = null)
+			=> @object != null ? @object.FromExpandoObject(onCompleted) : default;
+
+		/// <summary>
+		/// Converts this object to JSON string avoid .ToString() methods of Newtonsoft.Json
+		/// </summary>
+		/// <param name="object"></param>
+		/// <param name="formatting"></param>
+		/// <returns></returns>
+		public static string AsString(this ExpandoObject @object, Newtonsoft.Json.Formatting formatting = Newtonsoft.Json.Formatting.None)
+			=> @object?.ToJson().AsString(formatting);
 		#endregion
 
 		#region XML conversions
