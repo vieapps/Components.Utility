@@ -1251,6 +1251,25 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Creates a concurrent dictionary from this enumerable (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="object"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this IEnumerable<KeyValuePair<TKey, TValue>> @object, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+		{
+			var dictionary = new ConcurrentDictionary<TKey, TValue>(Environment.ProcessorCount, @object is ICollection<KeyValuePair<TKey, TValue>> collection ? collection.Count : 31, comparer ?? EqualityComparer<TKey>.Default);
+			if (@object != null)
+				foreach (var kvp in @object)
+					dictionary[kvp.Key] = kvp.Value;
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
 		/// Creates a dictionary from this collection
 		/// </summary>
 		/// <typeparam name="TKey"></typeparam>
@@ -1266,6 +1285,28 @@ namespace net.vieapps.Components.Utility
 				var enumerator = @object.GetEnumerator();
 				while (enumerator.MoveNext())
 					dictionary.Add((TKey)enumerator.Entry.Key, (TValue)enumerator.Entry.Value);
+			}
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
+		/// Creates a concurrent dictionary from this collection (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="object"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this Collection @object, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+		{
+			var dictionary = new ConcurrentDictionary<TKey, TValue>(Environment.ProcessorCount, @object != null ? @object.Count : 31, comparer ?? EqualityComparer<TKey>.Default);
+			if (@object != null)
+			{
+				var enumerator = @object.GetEnumerator();
+				while (enumerator.MoveNext())
+					dictionary[(TKey)enumerator.Entry.Key] = (TValue)enumerator.Entry.Value;
 			}
 			onCompleted?.Invoke(dictionary);
 			return dictionary;
@@ -1293,6 +1334,18 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Creates a concurrent dictionary from this collection (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="object"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this Collection<TKey, TValue> @object, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+			=> (@object as IEnumerable<KeyValuePair<TKey, TValue>>).ToConcurrentDictionary(onCompleted, comparer);
+
+		/// <summary>
 		/// Creates a dictionary from this collection with all keys in lower case
 		/// </summary>
 		/// <param name="nvCollection"></param>
@@ -1302,6 +1355,23 @@ namespace net.vieapps.Components.Utility
 		public static Dictionary<string, string> ToDictionary(this NameValueCollection nvCollection, Action<Dictionary<string, string>> onCompleted = null, StringComparer stringComparer = null)
 		{
 			var dictionary = new Dictionary<string, string>(stringComparer ?? StringComparer.OrdinalIgnoreCase);
+			if (nvCollection != null)
+				foreach (string key in nvCollection)
+					dictionary[key.ToLower()] = nvCollection[key];
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
+		/// Creates a concurrent dictionary from this collection with all keys in lower case (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <param name="nvCollection"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="stringComparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<string, string> ToConcurrentDictionary(this NameValueCollection nvCollection, Action<ConcurrentDictionary<string, string>> onCompleted = null, StringComparer stringComparer = null)
+		{
+			var dictionary = new ConcurrentDictionary<string, string>(Environment.ProcessorCount, nvCollection != null ? nvCollection.Count : 31, stringComparer ?? StringComparer.OrdinalIgnoreCase);
 			if (nvCollection != null)
 				foreach (string key in nvCollection)
 					dictionary[key.ToLower()] = nvCollection[key];
@@ -1323,6 +1393,23 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Converts this header to a concurrent dictionary of string (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <param name="headers"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="stringComparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<string, string> ToConcurrentDictionary(this System.Net.Http.Headers.HttpHeaders headers, Action<ConcurrentDictionary<string, string>> onCompleted = null, StringComparer stringComparer = null)
+		{
+			var dictionary = new ConcurrentDictionary<string, string>(Environment.ProcessorCount, 31, stringComparer ?? StringComparer.OrdinalIgnoreCase);
+			if (headers != null)
+				foreach (var kvp in headers)
+					dictionary[kvp.Key.ToLower()] = kvp.Value.Join(",");
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
 		/// Creates a dictionary from this JSON
 		/// </summary>
 		/// <typeparam name="T"></typeparam>
@@ -1333,6 +1420,23 @@ namespace net.vieapps.Components.Utility
 		public static Dictionary<string, T> ToDictionary<T>(this JObject json, Func<JToken, T> converter = null, Action<Dictionary<string, T>> onCompleted = null)
 		{
 			var dictionary = new Dictionary<string, T>();
+			json?.ForEach(kvp => dictionary[kvp.Key] = converter != null ? converter(kvp.Value) : kvp.Value == null ? default : kvp.Value.As<T>());
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
+		/// Creates a concurrent dictionary from this JSON (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="json"></param>
+		/// <param name="converter"></param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<string, T> ToConcurrentDictionary<T>(this JObject json, Func<JToken, T> converter = null, Action<ConcurrentDictionary<string, T>> onCompleted = null, IEqualityComparer<string> comparer = null)
+		{
+			var dictionary = new ConcurrentDictionary<string, T>(Environment.ProcessorCount, json != null ? json.Count : 31, comparer ?? EqualityComparer<string>.Default);
 			json?.ForEach(kvp => dictionary[kvp.Key] = converter != null ? converter(kvp.Value) : kvp.Value == null ? default : kvp.Value.As<T>());
 			onCompleted?.Invoke(dictionary);
 			return dictionary;
@@ -1366,6 +1470,34 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Creates a concurrent dictionary from this JSON (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="json">The JSON object that presents the serialized data of collection of objects</param>
+		/// <param name="keyAttribute">The string that presents name of the attribute that their value will be used a the key of collection of objects</param>
+		/// <param name="converter">The conversion</param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this JObject json, string keyAttribute, Func<JToken, TValue> converter = null, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+		{
+			if (string.IsNullOrWhiteSpace(keyAttribute))
+				throw new ArgumentNullException(nameof(keyAttribute), "The name of key attribute is null");
+
+			var dictionary = new ConcurrentDictionary<TKey, TValue>(Environment.ProcessorCount, json != null ? json.Count : 31, comparer ?? EqualityComparer<TKey>.Default);
+			json?.ForEach(token =>
+			{
+				var @object = converter != null ? converter(token) : token == null ? default : token.As<TValue>();
+				var key = (TKey)@object.GetAttributeValue(keyAttribute);
+				if (key != null)
+					dictionary[key] = @object;
+			});
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
 		/// Creates a dictionary of objects from this JSON
 		/// </summary>
 		/// <typeparam name="TKey"></typeparam>
@@ -1393,6 +1525,34 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
+		/// Creates a concurrent dictionary of objects from this JSON (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="json">The JSON object that presents the serialized data of collection of objects</param>
+		/// <param name="keyAttribute">The string that presents name of the attribute that their value will be used a the key of collection of objects</param>
+		/// <param name="converter">The conversion</param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this JArray json, string keyAttribute, Func<JToken, TValue> converter = null, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+		{
+			if (string.IsNullOrWhiteSpace(keyAttribute))
+				throw new ArgumentNullException(nameof(keyAttribute), "The name of key attribute is null");
+
+			var dictionary = new ConcurrentDictionary<TKey, TValue>(Environment.ProcessorCount, json != null ? json.Count : 31, comparer ?? EqualityComparer<TKey>.Default);
+			json?.ForEach(token =>
+			{
+				var @object = converter != null ? converter(token) : token == null ? default : token.As<TValue>();
+				var key = (TKey)@object.GetAttributeValue(keyAttribute);
+				if (key != null)
+					dictionary[key] = @object;
+			});
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
 		/// Creates a dictionary from this JSON
 		/// </summary>
 		/// <typeparam name="TKey"></typeparam>
@@ -1414,6 +1574,34 @@ namespace net.vieapps.Components.Utility
 				var key = (TKey)@object.GetAttributeValue(keyAttribute);
 				if (key != null)
 					dictionary.TryAdd(key, @object);
+			});
+			onCompleted?.Invoke(dictionary);
+			return dictionary;
+		}
+
+		/// <summary>
+		/// Creates a concurrent dictionary from this JSON (the value of duplicated key will be overwritten)
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="json">The JSON object that presents the serialized data of collection of objects</param>
+		/// <param name="keyAttribute">The string that presents name of the attribute that their value will be used a the key of collection of objects</param>
+		/// <param name="converter">The conversion</param>
+		/// <param name="onCompleted"></param>
+		/// <param name="comparer"></param>
+		/// <returns></returns>
+		public static ConcurrentDictionary<TKey, TValue> ToConcurrentDictionary<TKey, TValue>(this JObject json, string keyAttribute, Func<KeyValuePair<string, JToken>, TValue> converter = null, Action<ConcurrentDictionary<TKey, TValue>> onCompleted = null, IEqualityComparer<TKey> comparer = null)
+		{
+			if (string.IsNullOrWhiteSpace(keyAttribute))
+				throw new ArgumentNullException(nameof(keyAttribute), "The name of key attribute is null");
+
+			var dictionary = new ConcurrentDictionary<TKey, TValue>(Environment.ProcessorCount, json != null ? json.Count : 31, comparer ?? EqualityComparer<TKey>.Default);
+			json?.ForEach(kvp =>
+			{
+				var @object = converter != null ? converter(kvp) : kvp.Value == null ? default : kvp.Value.As<TValue>();
+				var key = (TKey)@object.GetAttributeValue(keyAttribute);
+				if (key != null)
+					dictionary[key] = @object;
 			});
 			onCompleted?.Invoke(dictionary);
 			return dictionary;
