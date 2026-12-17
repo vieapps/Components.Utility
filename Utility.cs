@@ -301,6 +301,7 @@ namespace net.vieapps.Components.Utility
 				if (result != task)
 					throw new OperationCanceledException(cancellationToken);
 			}
+			await task.ConfigureAwait(false);
 		}
 
 		/// <summary>
@@ -324,11 +325,10 @@ namespace net.vieapps.Components.Utility
 			var tcs = new TaskCompletionSource<bool>();
 			using (cancellationToken.Register(state => ((TaskCompletionSource<bool>)state).TrySetResult(true), tcs, false))
 			{
-				var result = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
-				return result != task
-					? throw new OperationCanceledException(cancellationToken)
-					: task.Result;
+				if (await Task.WhenAny(task, tcs.Task).ConfigureAwait(false) != task)
+					throw new OperationCanceledException(cancellationToken);
 			}
+			return await task.ConfigureAwait(false);
 		}
 
 		/// <summary>
