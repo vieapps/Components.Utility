@@ -14,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.IO.Compression;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
@@ -918,10 +919,11 @@ namespace net.vieapps.Components.Utility
 #endif
 
 		/// <summary>
-		/// Writes this stream into an output stream using StreamWriter
+		/// Writes (copies) all bytes of this stream into an output stream
 		/// </summary>
 		/// <param name="inputStream"></param>
 		/// <param name="outputStream"></param>
+		/// <param name="encoding">(not used, kept for compatibility)</param>
 		/// <returns></returns>
 		public static void WriteTo(this Stream inputStream, Stream outputStream, Encoding encoding = null)
 		{
@@ -931,25 +933,16 @@ namespace net.vieapps.Components.Utility
 			if (inputStream.CanSeek)
 				inputStream.Seek(0, SeekOrigin.Begin);
 
-			using (var streamReader = new StreamReader(inputStream, encoding ?? StringService.UTF8NoBOM, true, TextFileReader.BufferSize, true))
-			using (var streamWriter = new StreamWriter(outputStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize, false))
-			{
-				var buffer = new char[TextFileReader.BufferSize];
-				var read = streamReader.Read(buffer, 0, buffer.Length);
-				while (read > 0)
-				{
-					streamWriter.Write(buffer, 0, read);
-					read = streamReader.Read(buffer, 0, buffer.Length);
-				}
-				streamWriter.Flush();
-			}
+			inputStream.CopyTo(outputStream, TextFileReader.BufferSize);
+			outputStream.Flush();
 		}
 
 		/// <summary>
-		/// Writes this stream into an output stream using StreamWriter
+		/// Writes (copies) all bytes of this stream into an output stream
 		/// </summary>
 		/// <param name="inputStream"></param>
 		/// <param name="outputStream"></param>
+		/// <param name="encoding">(not used, kept for compatibility)</param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static async Task WriteToAsync(this Stream inputStream, Stream outputStream, Encoding encoding = null, CancellationToken cancellationToken = default)
@@ -960,40 +953,42 @@ namespace net.vieapps.Components.Utility
 			if (inputStream.CanSeek)
 				inputStream.Seek(0, SeekOrigin.Begin);
 
-			using (var streamReader = new StreamReader(inputStream, encoding ?? StringService.UTF8NoBOM, true, TextFileReader.BufferSize, true))
-			using (var streamWriter = new StreamWriter(outputStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize, false))
-			{
-				var buffer = new char[TextFileReader.BufferSize];
-				var read = await streamReader.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
-				while (read > 0)
-				{
-					await streamWriter.WriteAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
-					read = await streamReader.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
-				}
-				await streamWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
-			}
+			await inputStream.CopyToAsync(outputStream, TextFileReader.BufferSize, cancellationToken).ConfigureAwait(false);
+			await outputStream.FlushAsync(cancellationToken).ConfigureAwait(false);
 		}
 
 		/// <summary>
-		/// Writes this array of bytes into a stream using StreamWriter
+		/// Writes (copies) all bytes of this stream into an output stream
+		/// </summary>
+		/// <param name="inputStream"></param>
+		/// <param name="outputStream"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task WriteToAsync(this Stream inputStream, Stream outputStream, CancellationToken cancellationToken)
+			=> inputStream.WriteToAsync(outputStream, null, cancellationToken);
+
+		/// <summary>
+		/// Writes this array of bytes into a stream
 		/// </summary>
 		/// <param name="bytes"></param>
 		/// <param name="stream"></param>
+		/// <param name="encoding">(not used, kept for compatibility)</param>
 		/// <returns></returns>
 		public static void WriteTo(this byte[] bytes, Stream stream, Encoding encoding = null)
 		{
 			if (bytes == null || bytes.Length < 1 || stream == null)
 				return;
 
-			using (var memoryStream = bytes.ToMemoryStream())
-				memoryStream.WriteTo(stream, encoding);
+			stream.Write(bytes, 0, bytes.Length);
+			stream.Flush();
 		}
 
 		/// <summary>
-		/// Writes this array of bytes into a stream using StreamWriter
+		/// Writes this array of bytes into a stream
 		/// </summary>
 		/// <param name="bytes"></param>
 		/// <param name="stream"></param>
+		/// <param name="encoding">(not used, kept for compatibility)</param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public static async Task WriteToAsync(this byte[] bytes, Stream stream, Encoding encoding = null, CancellationToken cancellationToken = default)
@@ -1001,9 +996,19 @@ namespace net.vieapps.Components.Utility
 			if (bytes == null || bytes.Length < 1 || stream == null)
 				return;
 
-			using (var memoryStream = bytes.ToMemoryStream())
-				await memoryStream.WriteToAsync(stream, encoding, cancellationToken).ConfigureAwait(false);
+			await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+			await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 		}
+
+		/// <summary>
+		/// Writes this array of bytes into a stream
+		/// </summary>
+		/// <param name="bytes"></param>
+		/// <param name="stream"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static Task WriteToAsync(this byte[] bytes, Stream stream, CancellationToken cancellationToken)
+			=> bytes.WriteToAsync(stream, null, cancellationToken);
 
 		/// <summary>
 		/// Writes this JSON to a stream
@@ -1018,7 +1023,7 @@ namespace net.vieapps.Components.Utility
 			if (json == null || stream == null)
 				return;
 
-			using (var streamWritter = new StreamWriter(stream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize, true))
+			using (var streamWritter = new StreamWriter(stream, encoding ?? StringService.UTF8NoBOM, 1024, true))
 			using (var jsonTextWriter = new JsonTextWriter(streamWritter) { Formatting = formatting })
 			{
 				json.WriteTo(jsonTextWriter);
@@ -1041,15 +1046,16 @@ namespace net.vieapps.Components.Utility
 			if (json == null || stream == null)
 				return;
 
-			using (var streamWritter = new StreamWriter(stream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize, true))
-			using (var jsonTextWriter = new JsonTextWriter(streamWritter) { Formatting = formatting })
+			// serialize synchronously (the asynchronous writer of Newtonsoft.Json is much slower), then copy asynchronously
+			using (var memoryStream = UtilityService.CreateMemoryStream())
 			{
-				await json.WriteToAsync(jsonTextWriter, cancellationToken).ConfigureAwait(false);
-				await jsonTextWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
-				await streamWritter.FlushAsync(cancellationToken).ConfigureAwait(false);
+				json.WriteTo(memoryStream, formatting, encoding);
+				memoryStream.Seek(0, SeekOrigin.Begin);
+				await memoryStream.CopyToAsync(stream, TextFileReader.BufferSize, cancellationToken).ConfigureAwait(false);
+				await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 			}
 		}
-		#endregion
+#endregion
 
 		#region User agents
 		/// <summary>
@@ -2731,6 +2737,27 @@ namespace net.vieapps.Components.Utility
 		public static Task<byte[]> ReadAsBinaryAsync(this FileInfo fileInfo, CancellationToken cancellationToken = default, Action<byte[]> onCompleted = null)
 			=> fileInfo != null ? UtilityService.ReadAsBinaryAsync(fileInfo.FullName, cancellationToken, onCompleted) : Task.FromException<byte[]>(new ArgumentNullException(nameof(fileInfo)));
 
+		static readonly ConcurrentDictionary<string, SemaphoreSlim> AppendLockers = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+
+		static SemaphoreSlim GetAppendLocker(string filePath)
+			=> UtilityService.AppendLockers.GetOrAdd(Path.GetFullPath(filePath), _ => new SemaphoreSlim(1, 1));
+
+		// appending concurrently into one file loses data => run one-by-one (per file, in this process only)
+		static async Task AppendAsync(string filePath, bool append, Func<Task> actionAsync, CancellationToken cancellationToken)
+		{
+			var locker = append ? UtilityService.GetAppendLocker(filePath) : null;
+			if (locker != null)
+				await locker.WaitAsync(cancellationToken).ConfigureAwait(false);
+			try
+			{
+				await actionAsync().ConfigureAwait(false);
+			}
+			finally
+			{
+				locker?.Release();
+			}
+		}
+
 		/// <summary>
 		/// Saves this stream as text file
 		/// </summary>
@@ -2746,8 +2773,11 @@ namespace net.vieapps.Components.Utility
 			if (string.IsNullOrWhiteSpace(filePath))
 				throw new ArgumentException("Invalid file path", nameof(filePath));
 
-			using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
-				await stream.WriteToAsync(fileStream, encoding, cancellationToken).ConfigureAwait(false);
+			await UtilityService.AppendAsync(filePath, append, async () =>
+			{
+				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
+					await stream.WriteToAsync(fileStream, encoding, cancellationToken).ConfigureAwait(false);
+			}, cancellationToken).ConfigureAwait(false);
 		}
 
 		/// <summary>
@@ -2766,8 +2796,11 @@ namespace net.vieapps.Components.Utility
 				if (string.IsNullOrWhiteSpace(filePath))
 					throw new ArgumentException("Invalid file path", nameof(filePath));
 
-				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
-					await content.WriteToAsync(fileStream, encoding, cancellationToken).ConfigureAwait(false);
+				await UtilityService.AppendAsync(filePath, append, async () =>
+				{
+					using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
+						await content.WriteToAsync(fileStream, encoding, cancellationToken).ConfigureAwait(false);
+				}, cancellationToken).ConfigureAwait(false);
 			}
 		}
 
@@ -2788,7 +2821,7 @@ namespace net.vieapps.Components.Utility
 				? content.ToBytes(encoding).SaveAsTextAsync(filePath, cancellationToken, append, encoding)
 #else
 				? append
-					? File.AppendAllTextAsync(filePath, content, encoding, cancellationToken)
+					? UtilityService.AppendAsync(filePath, true, () => File.AppendAllTextAsync(filePath, content, encoding ?? StringService.UTF8NoBOM, cancellationToken), cancellationToken)
 					: content.ToBytes(encoding).SaveAsTextAsync(filePath, cancellationToken, append, encoding)
 #endif
 				: Task.CompletedTask;
@@ -2830,16 +2863,19 @@ namespace net.vieapps.Components.Utility
 			if (stream.CanSeek)
 				stream.Seek(0, SeekOrigin.Begin);
 
-			using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
+			await UtilityService.AppendAsync(filePath, append, async () =>
 			{
-				var buffer = new byte[TextFileReader.BufferSize];
-				var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-				while (read > 0)
+				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
 				{
-					await fileStream.WriteAsync(buffer, read, cancellationToken).ConfigureAwait(false);
-					read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+					var buffer = new byte[TextFileReader.BufferSize];
+					var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+					while (read > 0)
+					{
+						await fileStream.WriteAsync(buffer, read, cancellationToken).ConfigureAwait(false);
+						read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+					}
 				}
-			}
+			}, cancellationToken).ConfigureAwait(false);
 		}
 
 		/// <summary>
@@ -2857,8 +2893,11 @@ namespace net.vieapps.Components.Utility
 				if (string.IsNullOrWhiteSpace(filePath))
 					throw new ArgumentException("Invalid file path", nameof(filePath));
 
-				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
-					await fileStream.WriteAsync(content, content.Length, cancellationToken).ConfigureAwait(false);
+				await UtilityService.AppendAsync(filePath, append, async () =>
+				{
+					using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
+						await fileStream.WriteAsync(content, content.Length, cancellationToken).ConfigureAwait(false);
+				}, cancellationToken).ConfigureAwait(false);
 			}
 		}
 
@@ -2874,9 +2913,18 @@ namespace net.vieapps.Components.Utility
 			if (string.IsNullOrWhiteSpace(filePath))
 				throw new ArgumentException("Invalid file path", nameof(filePath));
 
-			using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize))
-			using (var streamWriter = new StreamWriter(fileStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize))
-				streamWriter.WriteLines(lines);
+			var locker = append ? UtilityService.GetAppendLocker(filePath) : null;
+			locker?.Wait();
+			try
+			{
+				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize))
+				using (var streamWriter = new StreamWriter(fileStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize))
+					streamWriter.WriteLines(lines);
+			}
+			finally
+			{
+				locker?.Release();
+			}
 		}
 
 		/// <summary>
@@ -2892,9 +2940,12 @@ namespace net.vieapps.Components.Utility
 			if (string.IsNullOrWhiteSpace(filePath))
 				throw new ArgumentException("Invalid file path", nameof(filePath));
 
-			using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
-			using (var streamWriter = new StreamWriter(fileStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize))
-				await streamWriter.WriteLinesAsync(lines, cancellationToken).ConfigureAwait(false);
+			await UtilityService.AppendAsync(filePath, append, async () =>
+			{
+				using (var fileStream = new FileStream(filePath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, TextFileReader.BufferSize, true))
+				using (var streamWriter = new StreamWriter(fileStream, encoding ?? StringService.UTF8NoBOM, TextFileReader.BufferSize))
+					await streamWriter.WriteLinesAsync(lines, cancellationToken).ConfigureAwait(false);
+			}, cancellationToken).ConfigureAwait(false);
 		}
 
 		/// <summary>

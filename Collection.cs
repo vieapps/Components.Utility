@@ -577,7 +577,7 @@ namespace net.vieapps.Components.Utility
 					}
 				}
 #else
-			if (parallelExecutions)
+			else if (parallelExecutions)
 				await Parallel.ForEachAsync
 				(
 					enumerable as IList<T> ?? enumerable.ToList(),

@@ -1248,9 +1248,24 @@ namespace net.vieapps.Components.Utility
 		/// <param name="value">The object that presents the value of the attribute need to set.</param>
 		/// <param name="cast">true to cast the type of attribute</param>
 		public static bool SetAttributeValue(this object @object, AttributeInfo attribute, object value, bool cast = false)
-			=> @object != null && attribute != null
-				? @object.SetAttributeValue(attribute.Name, cast && value != null ? value.CastAs(attribute.Type) : value)
-				: throw new ArgumentException(nameof(attribute));
+		{
+			if (@object == null || attribute?.Info == null)
+				throw new ArgumentException(nameof(attribute));
+
+			value = cast && value != null ? value.CastAs(attribute.Type) : value;
+
+			// the attribute is not belong to the object => find by name
+			if (attribute.IsStatic || !attribute.CanWrite || !attribute.Info.DeclaringType.IsInstanceOfType(@object))
+				return @object.SetAttributeValue(attribute.Name, value);
+
+			if (attribute.IsProperty)
+				attribute.PropertyInfo.SetValue(@object, value);
+			else
+				attribute.FieldInfo.SetValue(@object, value);
+			if (@object is IPropertyChangedNotifier notifier)
+				notifier.NotifyPropertyChanged(attribute.Name, @object);
+			return true;
+		}
 
 		/// <summary>
 		/// Gets value of an attribute of an object.
@@ -1295,9 +1310,23 @@ namespace net.vieapps.Components.Utility
 		/// <param name="attribute">The object that presents information of the attribute need to get</param>
 		/// <returns>The object that presents data of object's attribute</returns>
 		public static object GetAttributeValue(this object @object, AttributeInfo attribute)
-			=> @object != null && attribute != null && !string.IsNullOrWhiteSpace(attribute.Name)
-				? @object.GetAttributeValue(attribute.Name)
-				: throw new ArgumentException(nameof(attribute));
+		{
+			if (@object == null || attribute == null || string.IsNullOrWhiteSpace(attribute.Name))
+				throw new ArgumentException(nameof(attribute));
+
+			// the attribute is not belong to the object => find by name
+			if (attribute.IsStatic || !attribute.CanRead || !attribute.Info.DeclaringType.IsInstanceOfType(@object))
+				return @object.GetAttributeValue(attribute.Name);
+
+			try
+			{
+				return attribute.FieldInfo?.GetValue(@object) ?? attribute.PropertyInfo?.GetValue(@object);
+			}
+			catch
+			{
+				return null;
+			}
+		}
 
 		/// <summary>
 		/// Gets value of an attribute of an object.
@@ -1420,8 +1449,8 @@ namespace net.vieapps.Components.Utility
 			var index = 0;
 			while (index < names.Length - 1 && dictionary != null)
 			{
-				dictionary = dictionary.ContainsKey(names[index])
-					? dictionary[names[index]] as IDictionary<string, object>
+				dictionary = dictionary.TryGetValue(names[index], out var dict)
+					? dict as IDictionary<string, object>
 					: null;
 				index++;
 			}
@@ -1530,8 +1559,8 @@ namespace net.vieapps.Components.Utility
 			var index = 0;
 			while (index < names.Length - 1 && dictionary != null)
 			{
-				dictionary = dictionary.ContainsKey(names[index])
-					? dictionary[names[index]] as IDictionary<string, object>
+				dictionary = dictionary.TryGetValue(names[index], out var dict)
+					? dict as IDictionary<string, object>
 					: null;
 				index++;
 			}
@@ -1569,8 +1598,8 @@ namespace net.vieapps.Components.Utility
 			var index = 0;
 			while (index < names.Length - 1 && dictionary != null)
 			{
-				dictionary = dictionary.ContainsKey(names[index])
-					? dictionary[names[index]] as IDictionary<string, object>
+				dictionary = dictionary.TryGetValue(names[index], out var dict)
+					? dict as IDictionary<string, object>
 					: null;
 				index++;
 			}
@@ -1585,7 +1614,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="name">The string that presents the name of the attribute for checking, accept the dot (.) to get check of child object</param>
 		/// <returns>true if the object got an attribute with the name</returns>
 		public static bool Has(this ExpandoObject @object, string name)
-			=> @object != null && (name.IndexOf(".") < 0 ? (@object as IDictionary<string, object>).ContainsKey(name) : @object.TryGet(name, out var value));
+			=> @object != null && (name.IndexOf(".") < 0 ? (@object as IDictionary<string, object>).ContainsKey(name) : @object.TryGet(name, out var _));
 		#endregion
 
 		#region Copy objects' properties from other object
@@ -1599,7 +1628,7 @@ namespace net.vieapps.Components.Utility
 		/// <param name="onError">The action to run when got any error</param>
 		/// <param name="throwIfNotGotOnError">true to throw exception when got any error and not got 'onError' callback</param>
 		/// <returns>The copied object.</returns>
-		public static void CopyTo<T>(this T @object, T destination, HashSet<string> excluded = null, Action<T> onCompleted = null, Action<Exception> onError = null, bool throwIfNotGotOnError = false)
+		public static T CopyTo<T>(this T @object, T destination, HashSet<string> excluded = null, Action<T> onCompleted = null, Action<Exception> onError = null, bool throwIfNotGotOnError = false)
 		{
 			if (@object == null || destination == null)
 				throw new ArgumentNullException(nameof(destination), "The destination object is null");
@@ -1637,6 +1666,7 @@ namespace net.vieapps.Components.Utility
 			});
 
 			onCompleted?.Invoke(destination);
+			return destination;
 		}
 
 		/// <summary>
@@ -1655,8 +1685,9 @@ namespace net.vieapps.Components.Utility
 				throw new ArgumentNullException(nameof(source), "The source object is null");
 
 			var excludedAttributes = new HashSet<string>(excluded ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
+			var sourceAttributes = new HashSet<string>(source.GetAttributes(attribute => !attribute.IsStatic && attribute.CanRead).Select(attribute => attribute.Name), StringComparer.OrdinalIgnoreCase);
 
-			@object.GetPublicAttributes(attribute => !attribute.IsStatic && attribute.CanWrite && !excludedAttributes.Contains(attribute.Name)).ForEach(attribute =>
+			@object.GetPublicAttributes(attribute => !attribute.IsStatic && attribute.CanWrite && !excludedAttributes.Contains(attribute.Name) && sourceAttributes.Contains(attribute.Name)).ForEach(attribute =>
 			{
 				try
 				{
@@ -1671,7 +1702,7 @@ namespace net.vieapps.Components.Utility
 				}
 			});
 
-			@object.GetPrivateAttributes(attribute => !attribute.IsStatic && !excludedAttributes.Contains(attribute.Name)).ForEach(attribute =>
+			@object.GetPrivateAttributes(attribute => !attribute.IsStatic && !excludedAttributes.Contains(attribute.Name) && sourceAttributes.Contains(attribute.Name)).ForEach(attribute =>
 			{
 				try
 				{
@@ -1793,7 +1824,7 @@ namespace net.vieapps.Components.Utility
 			var excludedAttributes = new HashSet<string>(excluded ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
 			var nullableAttributes = new HashSet<string>(nullable ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
 
-			@object.GetPublicAttributes(attribute => !attribute.IsStatic && attribute.CanWrite && (excluded == null || !excluded.Contains(attribute.Name))).ForEach(attribute =>
+			@object.GetPublicAttributes(attribute => !attribute.IsStatic && attribute.CanWrite && !excludedAttributes.Contains(attribute.Name)).ForEach(attribute =>
 			{
 				// get token
 				JToken token = null;
@@ -1808,10 +1839,15 @@ namespace net.vieapps.Components.Utility
 
 				// array
 				if (attribute.IsArray())
-				{
-					var type = attribute.Type.GetElementType().MakeArrayType();
-					@object.SetAttributeValue(attribute, JSONSerializer.Deserialize(new JTokenReader(token), type));
-				}
+					try
+					{
+						var type = attribute.Type.GetElementType().MakeArrayType();
+						@object.SetAttributeValue(attribute, token != null ? JSONSerializer.Deserialize(new JTokenReader(token), type) : null);
+					}
+					catch (Exception ex)
+					{
+						onError?.Invoke(ex);
+					}
 
 				// generic list/hash-set
 				else if (attribute.IsGenericListOrHashSet())
@@ -1916,7 +1952,10 @@ namespace net.vieapps.Components.Utility
 					{
 						@object.SetAttributeValue(attribute, jvalue.Value.ToString().ToEnum(attribute.Type));
 					}
-					catch { }
+					catch (Exception ex)
+					{
+						onError?.Invoke(ex);
+					}
 
 				// class
 				else if (attribute.IsClassType())
@@ -1932,11 +1971,12 @@ namespace net.vieapps.Components.Utility
 						onError?.Invoke(ex);
 					}
 
-				// primitive or unknown
+				// primitive or unknown (date-time goes through the serializer to respect its settings, like the other branches)
 				else
 					try
 					{
-						@object.SetAttributeValue(attribute, token is JValue ? (token as JValue).Value : null, true);
+						var value = token is JValue ? (token as JValue).Value : null;
+						@object.SetAttributeValue(attribute, value is DateTime && attribute.Type.IsDateTimeType() ? JSONSerializer.Deserialize(new JTokenReader(token), attribute.Type) : value, true);
 					}
 					catch (Exception ex)
 					{
@@ -2018,25 +2058,31 @@ namespace net.vieapps.Components.Utility
 							? values.ToList(attribute.GetFirstGenericTypeArgument())
 							: values.ToHashSet(attribute.GetFirstGenericTypeArgument());
 
+					// array
+					else if (value is List<object> elements && attribute.IsArray())
+					{
+						var elementType = attribute.Type.GetElementType();
+						var list = elements.ToList(elementType) as IList;
+						var array = Array.CreateInstance(elementType, list.Count);
+						list.CopyTo(array, 0);
+						value = array;
+					}
+
 					// generic dictionary/collection
 					else if (value is ExpandoObject expando && attribute.IsGenericDictionaryOrCollection())
 						value = attribute.IsGenericDictionary()
 							? expando.ToDictionary(attribute.GetFirstGenericTypeArgument(), attribute.GetLastGenericTypeArgument())
 							: expando.ToCollection(attribute.GetFirstGenericTypeArgument(), attribute.GetLastGenericTypeArgument());
 
-					// class/array
+					// class
 					else if (value is ExpandoObject expandoObj && attribute.IsClassType() && !attribute.Type.Equals(typeof(ExpandoObject)))
 						value = attribute.Type.CreateInstance().CopyFrom(expandoObj, excluded, nullable, null, onError);
 
-					// enum
-					else if (attribute.Type.IsEnum)
-						value = value.ToString().ToEnum(attribute.Type);
-
-					// primitive type
-					else if (attribute.Type.IsPrimitiveType())
+					// enum or primitive type
+					else if (attribute.Type.IsEnum || attribute.Type.IsPrimitiveType())
 						try
 						{
-							value = value.CastAs(attribute.Type);
+							value = attribute.Type.IsEnum ? value.ToString().ToEnum(attribute.Type) : value.CastAs(attribute.Type);
 						}
 						catch (Exception ex)
 						{
@@ -2357,7 +2403,7 @@ namespace net.vieapps.Components.Utility
 		}
 
 		/// <summary>
-		/// Converts this JSON to string avoid .ToString() methods of Newtonsoft.Json
+		/// Converts this JSON to string
 		/// </summary>
 		/// <param name="object"></param>
 		/// <param name="tag"></param>
@@ -2365,16 +2411,16 @@ namespace net.vieapps.Components.Utility
 		/// <param name="formatting"></param>
 		/// <returns></returns>
 		public static string AsString(this JToken @object, string tag, int capacity, Newtonsoft.Json.Formatting formatting)
-			=> @object.ToBytes(tag, capacity, formatting).GetString();
+			=> @object?.ToString(formatting) ?? "";
 
 		/// <summary>
-		/// Converts this JSON to string avoid .ToString() methods of Newtonsoft.Json
+		/// Converts this JSON to string
 		/// </summary>
 		/// <param name="object"></param>
 		/// <param name="formatting"></param>
 		/// <returns></returns>
 		public static string AsString(this JToken @object, Newtonsoft.Json.Formatting formatting = Newtonsoft.Json.Formatting.None)
-			=> @object.ToBytes(formatting).GetString();
+			=> @object?.ToString(formatting) ?? "";
 		#endregion
 
 		#region ExpandoObject conversions
